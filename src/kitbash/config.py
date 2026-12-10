@@ -23,7 +23,9 @@ from kitbash.retopology.base import RetopologyMethod
 
 DEFAULTS_PACKAGE = "kitbash.defaults"
 FREE_FORM_TABLES = frozenset({"models.phases", "styles"})
-RETOPOLOGY_DEVICES = ("auto", "cuda", "mps", "cpu")
+RETOPOLOGY_DEVICES = ("auto", "cuda", "mps")
+# Keys removed on purpose; old config files and run snapshots that still set them keep loading.
+REMOVED_KEYS = {"retopology": {"fallback_on_error"}}
 
 
 @frozen
@@ -183,7 +185,6 @@ class RetopologyConfig:
     quad_ratio: float
     flow_steps: int
     device: str
-    fallback_on_error: bool
 
     @property
     def method_enum(self) -> RetopologyMethod:
@@ -285,7 +286,7 @@ def load_config(user_path: Path | None = None, overrides: Mapping[str, Any] | No
     if user_path is not None:
         if not user_path.is_file():
             raise ConfigError(f"Config file not found: {user_path}")
-        user = _parse_toml(user_path.read_text(encoding="utf-8"), str(user_path))
+        user = _drop_removed_keys(_parse_toml(user_path.read_text(encoding="utf-8"), str(user_path)))
         _reject_unknown_keys(user, merged, "")
         merged = deep_merge(merged, user)
     for dotted, value in (overrides or {}).items():
@@ -355,6 +356,14 @@ def _parse_toml(text: str, origin: str) -> dict[str, Any]:
         raise ConfigError(f"Invalid TOML in {origin}: {exc}") from exc
 
 
+def _drop_removed_keys(user: dict[str, Any]) -> dict[str, Any]:
+    """Retopology of a Trellis mesh is mandatory, so ``retopology.fallback_on_error`` no longer exists."""
+    for table, keys in REMOVED_KEYS.items():
+        if isinstance(user.get(table), dict):
+            user[table] = {k: v for k, v in user[table].items() if k not in keys}
+    return user
+
+
 def _reject_unknown_keys(user: Mapping[str, Any], defaults: Mapping[str, Any], prefix: str) -> None:
     for key, value in user.items():
         dotted = f"{prefix}{key}"
@@ -415,6 +424,10 @@ def _validate(config: Config) -> None:
         raise ConfigError(f"Unknown retopology method {config.retopology.method!r}", hint=f"Methods: {', '.join(methods)}.")
     if config.retopology.device not in RETOPOLOGY_DEVICES:
         raise ConfigError(f"Unknown retopology.device {config.retopology.device!r}", hint=f"Devices: {', '.join(RETOPOLOGY_DEVICES)}.")
+    if config.blender.cycles_device != "GPU":
+        raise ConfigError(
+            f"blender.cycles_device must be \"GPU\", got {config.blender.cycles_device!r}", hint="CPU rendering is not supported."
+        )
     if config.retopology.face_count < 1 or config.retopology.flow_steps < 1:
         raise ConfigError("retopology.face_count and retopology.flow_steps must be at least 1")
     if config.retopology.qem_threshold < 0 or not 0.0 <= config.retopology.quad_ratio <= 1.0:

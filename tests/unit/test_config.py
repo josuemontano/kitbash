@@ -60,6 +60,8 @@ def test_snapshot_round_trips(tmp_path, method):
         ('[critic]\nconfidence_threshold = nan\n', "critic.confidence_threshold"),
         ('[critic]\nconfidence_threshold = 1.1\n', "critic.confidence_threshold"),
         ('[critic]\nrevert_epsilon = -1\n', "critic.revert_epsilon"),
+        ('[blender]\ncycles_device = "CPU"\n', "cycles_device"),
+        ('[retopology]\ndevice = "cpu"\n', "Unknown retopology.device"),
         ("[pipeline\n", "Invalid TOML"),
     ],
 )
