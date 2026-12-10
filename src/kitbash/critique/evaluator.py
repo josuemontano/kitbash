@@ -97,7 +97,7 @@ class ClefFlashEvaluator:
             elif CriticKind.VISUAL in criterion.critics and not render_available:
                 error = "Rendered visual evidence unavailable"
             if error:
-                results[criterion.id] = CriterionAssessment(criterion.id, None, error=error)
+                results[criterion.id] = CriterionAssessment.unavailable(criterion.id, error)
                 continue
             levels = criterion.levels
             questions.append(DecisionQuestion(
@@ -117,19 +117,19 @@ class ClefFlashEvaluator:
             except KitbashError as exc:
                 diagnostic = str(exc) if isinstance(exc, DecisionError) else "Decision provider unavailable"
                 for question in questions:
-                    results[question.criterion_id] = CriterionAssessment(question.criterion_id, None, error=diagnostic)
+                    results[question.criterion_id] = CriterionAssessment.unavailable(question.criterion_id, diagnostic)
             else:
                 requested = {question.criterion_id for question in questions}
                 for assessment in result.criteria:
                     if assessment.criterion_id not in requested:
                         continue
                     if assessment.criterion_id in results:
-                        results[assessment.criterion_id] = CriterionAssessment(assessment.criterion_id, None, error="Duplicate decision answer")
+                        results[assessment.criterion_id] = CriterionAssessment.unavailable(assessment.criterion_id, "Duplicate decision answer")
                     else:
                         results[assessment.criterion_id] = assessment
         return EvaluationResult(
             criteria=tuple(
-                results.get(criterion.id, CriterionAssessment(criterion.id, None, error="Decision answer unavailable"))
+                results.get(criterion.id, CriterionAssessment.unavailable(criterion.id, "Decision answer unavailable"))
                 for criterion in criteria
             ),
             model=result.model,

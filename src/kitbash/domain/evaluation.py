@@ -38,6 +38,11 @@ class CriterionAssessment:
     source: str = "clef-flash"
     error: str = ""
 
+    @classmethod
+    def unavailable(cls, criterion_id: str, error: str) -> CriterionAssessment:
+        """No usable value: the criterion stays unassessed and can never pass."""
+        return cls(criterion_id, None, error=error)
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "criterion_id": self.criterion_id,

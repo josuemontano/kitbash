@@ -278,7 +278,7 @@ class CriticLoop:
                     # Provider failures must not become passes or leak provider payloads into analytics.
                     diagnostic = f"Evaluator unavailable ({type(exc).__name__})"
                     assessed = EvaluationResult(criteria=tuple(
-                        CriterionAssessment(criterion.id, None, error=diagnostic)
+                        CriterionAssessment.unavailable(criterion.id, diagnostic)
                         for criterion in self._rubric.for_phase(subject.phase)
                     ))
                 except BaseException as exc:

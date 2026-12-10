@@ -152,7 +152,7 @@ class Rubric:
         by_id: dict[str, CriterionAssessment] = {}
         for assessment in assessments:
             if assessment.criterion_id in by_id:
-                by_id[assessment.criterion_id] = CriterionAssessment(assessment.criterion_id, None, error="Duplicate assessment")
+                by_id[assessment.criterion_id] = CriterionAssessment.unavailable(assessment.criterion_id, "Duplicate assessment")
             else:
                 by_id[assessment.criterion_id] = assessment
         old = {e.criterion_id: e for e in previous.entries} if previous else {}

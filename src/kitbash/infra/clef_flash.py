@@ -113,7 +113,7 @@ def _assessment(question: DecisionQuestion, answer: Any) -> CriterionAssessment:
             criterion_id=question.criterion_id, value=value, confidence=confidence, probabilities=probabilities,
         )
     except ValueError as exc:
-        return CriterionAssessment(criterion_id=question.criterion_id, value=None, error=str(exc))
+        return CriterionAssessment.unavailable(question.criterion_id, str(exc))
 
 
 def _envelope(response: httpx.Response) -> tuple[str, dict[str, Any], int, int]:
