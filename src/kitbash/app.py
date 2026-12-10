@@ -164,7 +164,7 @@ class Application:
         self.retopologizer = retopology_factory(config, self.tracker) if config.modelling.method == "trellis" else None
 
     def preflight(self) -> PreflightReport:
-        report = run_preflight(self.config, self.layout.logs_dir, self.retopologizer)
+        report = run_preflight(self.config, self.layout.logs_dir, self.retopologizer, self._evaluation_http)
         meta = self.state.meta
         meta.set("style", self.config.pipeline.style)
         meta.set("versions", {**report.versions(), "kitbash": __version__})
