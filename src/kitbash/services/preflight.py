@@ -5,13 +5,16 @@ from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
+import httpx
 from attrs import frozen
 
 from kitbash.analytics import context
-from kitbash.config import Config
+from kitbash.config import Config, EvaluationConfig
+from kitbash.domain.evaluation import DecisionError, DecisionQuestion
 from kitbash.domain.roles import Role
 from kitbash.errors import LLMError, PreflightError
 from kitbash.infra.blender import BlenderCapabilities, BlenderRunner
+from kitbash.infra.clef_flash import ClefFlashAdapter
 from kitbash.infra.omp import OmpClient, load_catalog, omp_version
 from kitbash.infra.process import current_registry, defer_interrupts
 from kitbash.llm.client import LLMRequest
@@ -102,9 +105,25 @@ def run_model_preflight(config: Config, retopologizer: Retopologizer) -> str:
     return trellis_python
 
 
-def run_preflight(config: Config, log_dir: Path, retopologizer: Retopologizer | None) -> PreflightReport:
+def probe_evaluator(evaluation: EvaluationConfig, client: httpx.Client) -> str | None:
+    """One free local call: a stopped Ollama or missing Clef-Flash weights otherwise surface only as
+    unassessed criteria, after critic and patch LLM calls have been spent on every cycle."""
+    question = DecisionQuestion("preflight", "Answer true.", (0.0, 1.0), ("false", "true"), binary=True)
+    try:
+        result = ClefFlashAdapter(client, model=evaluation.model).evaluate({}, (question,), ())
+    except DecisionError as exc:
+        return f"Evaluator {evaluation.model!r} at {evaluation.base_url} is unavailable: {exc.message}"
+    if error := next((c.error for c in result.criteria if c.error), ""):
+        return f"Evaluator {evaluation.model!r} returned an unusable answer: {error}"
+    return None
+
+
+def run_preflight(
+    config: Config, log_dir: Path, retopologizer: Retopologizer | None, evaluation_client: httpx.Client,
+) -> PreflightReport:
     problems: list[str] = []
     retopology_hints: list[str] = []
+    evaluator_hints: list[str] = []
     omp = resolve_executable(config.tools.omp, "omp", "Install omp or set tools.omp in your config.")
     blender = resolve_executable(config.tools.blender, "Blender", "Install Blender or set tools.blender in your config.")
     trellis_python = ""
@@ -126,6 +145,9 @@ def run_preflight(config: Config, log_dir: Path, retopologizer: Retopologizer | 
             problems.append(f"Model {model!r} ({where}) does not accept images, but the {role.value} role sends images")
         models[where] = found.selector
     hints = ["Fix the config (see `omp models` for model names) or override with --model.<role>=<name>."]
+    if problem := probe_evaluator(config.evaluation, evaluation_client):
+        problems.append(problem)
+        evaluator_hints.append("Run Ollama >= 0.35.1 with `ollama pull clef-flash`, or set evaluation.base_url / evaluation.model.")
     if config.omp.preflight_ping and not problems:
         failures, ping_hints = ping_models(config, omp, {model: role for _, role, model in config.models.all_assignments()}, log_dir)
         problems += failures
@@ -134,7 +156,7 @@ def run_preflight(config: Config, log_dir: Path, retopologizer: Retopologizer | 
     blender_version = runner.version()
     capabilities = runner.probe(log_dir / "blender_probe.log")
     if problems:
-        raise PreflightError("Preflight failed:\n  - " + "\n  - ".join(problems), hint=" ".join([*retopology_hints, *hints]))
+        raise PreflightError("Preflight failed:\n  - " + "\n  - ".join(problems), hint=" ".join([*retopology_hints, *evaluator_hints, *hints]))
     return PreflightReport(
         omp_version=version,
         blender_version=blender_version,
