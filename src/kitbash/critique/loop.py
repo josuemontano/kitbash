@@ -263,7 +263,7 @@ class CriticLoop:
                 iteration=cycle,
                 brief=subject.brief(),
                 script=script_path.read_text(encoding="utf-8"),
-                history=state.render_history(),
+                history=state.history.render(),
                 previous=state.previous(),
                 feedback=feedback or "",
             )
@@ -325,7 +325,7 @@ class CriticLoop:
             if escalation:
                 review = ReviewRequest(
                     brief=case.brief, evaluation=evaluation, script=case.script,
-                    history=f"{case.history}\n\nCurrent escalation reasons: {', '.join(escalation)}",
+                    history=f"{state.render_history()}\n\nCurrent escalation reasons: {', '.join(escalation)}",
                     cycle=cycle, scorecard=card, feedback=case.feedback,
                 )
                 result = evolve(result, critiques=self._review(review))

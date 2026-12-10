@@ -172,6 +172,7 @@ def test_failed_decision_calls_critic_then_patch_and_skips_critic_on_pass(env):
     previous = evaluator.cases[1].previous
     assert len(previous) == 1 and previous[0]["iteration"] == 1 and previous[0]["status"] == "kept"
     assert previous[0]["scorecard"]["criteria"]["quality"]["raw_score"] == 0.4
+    assert "Previous rubric results" not in evaluator.cases[1].history  # sent once, as `previous`
     assert outcome.best.scorecard.entries[0].delta == pytest.approx(0.55)
     spans = [span for span in env[0].spans.spans() if span["name"] == "clef_flash"]
     assert len(spans) == 2
