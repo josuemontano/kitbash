@@ -87,7 +87,7 @@ class ClefFlashEvaluator:
         results: dict[str, CriterionAssessment] = {}
         questions = []
         for criterion in criteria:
-            verdict = criterion.check.evaluate(evidence.facts) if criterion.check else None
+            verdict = criterion.measured(evidence.facts)
             if verdict is not None:
                 results[criterion.id] = CriterionAssessment(criterion.id, float(verdict), confidence=1.0, source="check")
                 continue

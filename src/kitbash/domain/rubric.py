@@ -77,6 +77,15 @@ class Criterion:
     def applies(self, phase: PhaseName, critic: CriticKind | None = None) -> bool:
         return phase in self.applies_to and (critic is None or critic in self.critics)
 
+    @property
+    def scale(self) -> tuple[float, float]:
+        """Lowest and highest raw value: the explicit levels, else the binary zero-to-one scale."""
+        return _scale(self.levels)
+
+    def measured(self, facts: Mapping[str, Any]) -> bool | None:
+        """The machine check's verdict, or None when there is no check or a fact it needs is missing."""
+        return self.check.evaluate(facts) if self.check else None
+
 
 @frozen
 class Rubric:
@@ -167,6 +176,10 @@ class Rubric:
         return ScoreCard(entries=tuple(entries), overall=overall, passed=passed, threshold=threshold, facts=dict(facts))
 
 
+def _scale(levels: tuple[tuple[float, str], ...]) -> tuple[float, float]:
+    return (levels[0][0], levels[-1][0]) if levels else (0.0, 1.0)
+
+
 def _in_range(value: Any, low: float, high: float) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and low <= value <= high
 
@@ -178,10 +191,10 @@ def _score_criterion(
     threshold: float,
     confidence_threshold: float,
 ) -> CardEntry:
-    low, high = (criterion.levels[0][0], criterion.levels[-1][0]) if criterion.levels else (0.0, 1.0)
+    low, high = criterion.scale
     raw_threshold = criterion.threshold if criterion.threshold is not None else low + threshold * (high - low)
     base = dict(criterion_id=criterion.id, name=criterion.name, weight=criterion.weight, threshold=raw_threshold)
-    verdict = criterion.check.evaluate(facts) if criterion.check else None
+    verdict = criterion.measured(facts)
     if verdict is not None:
         return CardEntry(
             **base, score=float(verdict), raw_score=high if verdict else low, passed=verdict,
@@ -248,7 +261,7 @@ def _parse_row(row: list[str], columns: Mapping[str, int], line: int) -> Criteri
             threshold = float(cell("threshold"))
         except ValueError:
             raise RubricError(f"Rubric line {line}: threshold must be a number") from None
-        low, high = (levels[0][0], levels[-1][0]) if levels else (0.0, 1.0)
+        low, high = _scale(levels)
         if not _in_range(threshold, low, high):
             raise RubricError(f"Rubric line {line}: threshold must be finite and within the raw scale")
     condition = cell("pass condition")
